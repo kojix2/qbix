@@ -151,6 +151,10 @@ QBIX_BENCHMARK_TOOLS='qbix samtools atlantool bri' \
   pixi run benchmark-paper /path/to/benchmark.bam dataset-L trial-01
 ```
 
+The `bri` comparison reads the original BAM through a symlink and stores its
+index under `output/RUN_ID/DATASET_ID/bri/`. To resume a run that used the old
+sidecar location, run `index` and `check` again before `queries`.
+
 ## Use a completed run in the manuscript
 
 Every summary refreshes `output/RUN_ID/paper_tables.md` from all completed

@@ -16,3 +16,7 @@ pub use api::{
 pub use error::{Error, PublicResult as Result};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme {}

@@ -128,11 +128,10 @@ class Benchmark:
             )
             for layout in self.qbix_layouts
         }
-        # bri's `-i <path>` option triggers a 1-byte heap overflow in bri's own
-        # generate_index_filename() (malloc(strlen(path)) with no room for the
-        # NUL terminator), which aborts under glibc's _FORTIFY_SOURCE. Avoid
-        # `-i` entirely and rely on bri's default "<bam>.bri" naming instead.
-        self.bri_index = Path(f"{self.bam}.bri")
+        # The pinned bri build needs its default sidecar naming. Give it a
+        # run-local BAM path so it writes the index in the benchmark output.
+        self.bri_bam = self.out / "bri" / "input.bam"
+        self.bri_index = self.bri_bam.with_suffix(".bam.bri")
         self.atlantool_index = self.out / "benchmark.atlantool-index"
         for path in (self.out, self.queries, self.tmp):
             path.mkdir(parents=True, exist_ok=True)
@@ -633,10 +632,11 @@ class Benchmark:
                 )
                 write_tsv(output, HEADER_INDEX_RUNS, rows)
         if "bri" in self.tools and self.have_bri:
+            self.prepare_bri_input()
             for replicate in range(1, self.index_replicates + 1):
                 self.bri_index.unlink(missing_ok=True)
                 timing = self.measure(
-                    [self.bri, "index", self.bam],
+                    [self.bri, "index", self.bri_bam],
                     label=f"index-bri-{replicate}",
                 )
                 rows.append(
@@ -994,7 +994,7 @@ class Benchmark:
             # are answered by looping the CLI once per name.
             loop = (
                 f"while IFS= read -r q; do "
-                f"{shlex.quote(str(self.bri))} get {shlex.quote(str(self.bam))} \"$q\"; "
+                f"{shlex.quote(str(self.bri))} get {shlex.quote(str(self.bri_bam))} \"$q\"; "
                 f"done < {shlex.quote(str(names))}"
             )
             return ("bri", "loop-single-query", ["bash", "-c", loop])
@@ -1325,9 +1325,21 @@ class Benchmark:
         if missing:
             raise SystemExit(f"error: missing {missing[0]}; run index first")
 
+    def prepare_bri_input(self) -> None:
+        directory = self.bri_bam.parent
+        directory.mkdir(exist_ok=True)
+        if directory.is_symlink():
+            raise SystemExit(f"error: bri output directory is a symlink: {directory}")
+        try:
+            self.bri_bam.symlink_to(self.bam)
+        except FileExistsError:
+            if not self.bri_bam.is_symlink() or self.bri_bam.readlink() != self.bam:
+                raise SystemExit(f"error: bri input path is occupied: {self.bri_bam}") from None
+
     def require_bri_index(self) -> None:
         if not self.bri_index.is_file():
             raise SystemExit(f"error: missing {self.bri_index}; run index first")
+        self.prepare_bri_input()
 
     def require_atlantool_index(self) -> None:
         if not self.atlantool_index.is_dir():

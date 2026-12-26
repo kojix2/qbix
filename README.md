@@ -333,18 +333,19 @@ qbix --version
 
 `qbix` also exposes a small Rust API:
 
-```rust
-let index_path = qbix::build_index("reads.bam", qbix::BuildOptions::default())?;
-qbix::check_index("reads.bam", qbix::CheckOptions::default())?;
-qbix::check_index(
-    "reads.bam",
-    qbix::CheckOptions {
-        mode: qbix::CheckMode::Full,
-        ..qbix::CheckOptions::default()
-    },
-)?;
-let mut bam = qbix::IndexedBam::open("reads.bam", qbix::LookupOptions::default())?;
-let hits = bam.lookup("read_a")?;
+```rust,no_run
+fn main() -> qbix::Result<()> {
+    qbix::build_index("reads.bam", qbix::BuildOptions::default())?;
+
+    let mut check = qbix::CheckOptions::default();
+    check.mode = qbix::CheckMode::Full;
+    qbix::check_index("reads.bam", check)?;
+
+    let mut bam = qbix::IndexedBam::open("reads.bam", qbix::LookupOptions::default())?;
+    let hits = bam.lookup("read_a")?;
+    println!("{} matching records", hits.len());
+    Ok(())
+}
 ```
 
 ## C Library

@@ -213,6 +213,10 @@ jobs:
       - name: Run tests
         run: cargo test --locked --verbose
 
+      - name: Test benchmark helpers
+        if: runner.os == 'Linux'
+        run: python3 -m unittest discover -s paper/work -p 'test_benchmark.py'
+
       - name: Check CLI tool
         run: |
           cargo install --path . --locked

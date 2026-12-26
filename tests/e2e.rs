@@ -194,6 +194,38 @@ fn qbi2_matches_qbi1_cli_behavior() {
 }
 
 #[test]
+fn qbi1_full_check_rejects_out_of_order_records() {
+    let temp = TempDir::new("qbi1-record-order");
+    let bam = temp.path().join("reads.bam");
+    let bam = bam.to_str().unwrap();
+    let index = format!("{bam}.qbi");
+    const QBI1_HEADER_SIZE: usize = 48;
+    const QBI1_RECORD_SIZE: usize = 16;
+
+    for names in [["read_a", "read_b"], ["read_a", "read_a"]] {
+        write_unmapped_bam(bam, &names);
+        assert_success(Command::new(qbix()).args(["index", "--index-format", "qbi1", bam]));
+        assert_success(Command::new(qbix()).args(["check", "--full", bam]));
+
+        let mut bytes = fs::read(&index).unwrap();
+        let (first, second) = bytes[QBI1_HEADER_SIZE..].split_at_mut(QBI1_RECORD_SIZE);
+        first.swap_with_slice(second);
+        fs::write(&index, bytes).unwrap();
+
+        assert_success(Command::new(qbix()).args(["check", "--quick", bam]));
+        let full = Command::new(qbix())
+            .args(["check", "--full", bam])
+            .output()
+            .unwrap();
+        assert!(
+            !full.status.success(),
+            "full check accepted unsorted rows for {names:?}"
+        );
+        assert!(String::from_utf8_lossy(&full.stderr).contains("QBI1 records are not sorted"));
+    }
+}
+
+#[test]
 fn qbi2_full_check_performs_deferred_directory_validation() {
     let temp = TempDir::new("qbi2-deferred-check");
     let bam = temp.path().join("reads.bam");
@@ -711,6 +743,48 @@ fn bam_output_defaults_to_source_order_and_writes_bai() {
 }
 
 #[test]
+fn bam_replacement_retires_alternate_coordinate_indexes() {
+    let temp = TempDir::new("alternate-bam-sidecars");
+    let input = temp.path().join("input.bam");
+    let long_input = temp.path().join("long-input.bam");
+    let output = temp.path().join("output.bam");
+    let alternate_csi = output.with_extension("csi");
+    let alternate_bai = output.with_extension("bai");
+    let input = input.to_str().unwrap();
+    let long_input = long_input.to_str().unwrap();
+    let output = output.to_str().unwrap();
+    write_coordinate_bam(input, &[("read_a", 10)]);
+    write_unmapped_bam_with_header(
+        long_input,
+        &["old"],
+        "@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:chr1\tLN:536870913\n",
+    );
+    assert_success(Command::new(qbix()).args(["index", input]));
+    assert_success(Command::new(qbix()).args(["index", long_input]));
+    assert_success(Command::new(qbix()).args(["get", long_input, "old", "-Ob", "-o", output]));
+    fs::rename(format!("{output}.csi"), &alternate_csi).unwrap();
+    assert!(bam_index_loads(output));
+
+    assert_success(Command::new(qbix()).args(["get", input, "read_a", "-Ob", "-o", output]));
+    assert!(!alternate_csi.exists());
+    assert_eq!(count_region(output, 10, 11), 1);
+
+    fs::rename(format!("{output}.bai"), &alternate_bai).unwrap();
+    assert!(bam_index_loads(output));
+    assert_success(Command::new(qbix()).args([
+        "get",
+        "--no-index",
+        input,
+        "read_a",
+        "-Ob",
+        "-o",
+        output,
+    ]));
+    assert!(!alternate_bai.exists());
+    assert!(!bam_index_loads(output));
+}
+
+#[test]
 fn bam_output_uses_csi_for_long_references() {
     let temp = TempDir::new("default-csi-index");
     let input = temp.path().join("input.bam");
@@ -1058,6 +1132,8 @@ fn bam_output_through_symlink_retires_indexes_at_link_and_target() {
         format!("{}.csi", link.display()),
     )
     .unwrap();
+    fs::write(target.with_extension("csi"), b"old alternate target CSI").unwrap();
+    fs::write(link.with_extension("csi"), b"old alternate link CSI").unwrap();
     assert_success(Command::new(qbix()).args(["index", input.to_str().unwrap()]));
 
     assert_success(Command::new(qbix()).args([
@@ -1077,6 +1153,8 @@ fn bam_output_through_symlink_retires_indexes_at_link_and_target() {
     assert!(!std::path::Path::new(&format!("{}.bai", target.display())).exists());
     assert!(!std::path::Path::new(&format!("{}.csi", target.display())).exists());
     assert!(fs::symlink_metadata(format!("{}.csi", link.display())).is_err());
+    assert!(!target.with_extension("csi").exists());
+    assert!(!link.with_extension("csi").exists());
 }
 
 #[test]

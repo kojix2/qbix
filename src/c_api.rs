@@ -35,15 +35,27 @@ pub type qbix_check_mode_t = c_int;
 pub const QBIX_CHECK_QUICK: qbix_check_mode_t = 0;
 pub const QBIX_CHECK_FULL: qbix_check_mode_t = 1;
 
+/// Build a read-name index for a BAM file.
+///
+/// # Safety
+///
+/// Each non-null path pointer must point to a readable NUL-terminated string
+/// that remains valid and unchanged for the duration of the call.
+///
+/// ```compile_fail,E0308
+/// use std::ffi::{c_char, c_int};
+/// let _: extern "C" fn(*const c_char, *const c_char, usize) -> c_int =
+///     qbix::c_api::qbix_build_index;
+/// ```
 #[no_mangle]
-pub extern "C" fn qbix_build_index(
+pub unsafe extern "C" fn qbix_build_index(
     bam_path: *const c_char,
     index_path: *const c_char,
     threads: usize,
 ) -> c_int {
     c_status(|| {
-        let bam_path = cstr_arg(bam_path, "bam_path")?;
-        let index_path = optional_cstr_arg(index_path, "index_path")?;
+        let bam_path = unsafe { cstr_arg(bam_path, "bam_path") }?;
+        let index_path = unsafe { optional_cstr_arg(index_path, "index_path") }?;
         validate_threads(threads)?;
         commands::build_index(
             bam_path,
@@ -62,29 +74,67 @@ pub extern "C" fn qbix_build_index(
     })
 }
 
+/// Check a read-name index against its BAM file.
+///
+/// # Safety
+///
+/// Each non-null path pointer must point to a readable NUL-terminated string
+/// that remains valid and unchanged for the duration of the call.
+///
+/// ```compile_fail,E0308
+/// use std::ffi::{c_char, c_int};
+/// let _: extern "C" fn(*const c_char, *const c_char, usize, c_int) -> c_int =
+///     qbix::c_api::qbix_check_index;
+/// ```
 #[no_mangle]
-pub extern "C" fn qbix_check_index(
+pub unsafe extern "C" fn qbix_check_index(
     bam_path: *const c_char,
     index_path: *const c_char,
     threads: usize,
     mode: qbix_check_mode_t,
 ) -> c_int {
     c_status(|| {
-        let bam_path = cstr_arg(bam_path, "bam_path")?;
-        let index_path = optional_cstr_arg(index_path, "index_path")?;
+        let bam_path = unsafe { cstr_arg(bam_path, "bam_path") }?;
+        let index_path = unsafe { optional_cstr_arg(index_path, "index_path") }?;
         validate_threads(threads)?;
         let mode = check_mode(mode)?;
         commands::check_index(bam_path, index_path, threads, false, mode)
     })
 }
 
+/// Open a BAM and its read-name index, returning a handle or a null pointer.
+///
+/// # Safety
+///
+/// Each non-null path pointer must point to a readable NUL-terminated string
+/// that remains valid and unchanged for the duration of the call.
+///
+/// ```compile_fail,E0308
+/// use std::ffi::c_char;
+/// use qbix::c_api::qbix_index_t;
+/// let _: extern "C" fn(*const c_char, *const c_char, usize) -> *mut qbix_index_t =
+///     qbix::c_api::qbix_index_open;
+/// ```
 #[no_mangle]
-pub extern "C" fn qbix_index_open(
+pub unsafe extern "C" fn qbix_index_open(
     bam_path: *const c_char,
     index_path: *const c_char,
     threads: usize,
 ) -> *mut qbix_index_t {
-    c_boxed_ptr(|| open_index(bam_path, index_path, threads))
+    c_boxed_ptr(|| {
+        let bam_path = unsafe { cstr_arg(bam_path, "bam_path") }?;
+        let index_path = unsafe { optional_cstr_arg(index_path, "index_path") }?;
+        validate_threads(threads)?;
+        let indexed = IndexedBam::open(
+            bam_path,
+            LookupOptions {
+                index_path: index_path.map(PathBuf::from),
+                threads,
+            },
+        )
+        .map_err(|err| err.to_string())?;
+        Ok(qbix_index_t { indexed })
+    })
 }
 
 #[no_mangle]
@@ -114,7 +164,7 @@ pub unsafe extern "C" fn qbix_index_lookup(
         if index.is_null() {
             return Err("[qbix] index handle is null".to_string());
         }
-        let read_name = cstr_arg(read_name, "read_name")?;
+        let read_name = unsafe { cstr_arg(read_name, "read_name") }?;
         let index = &mut *index;
         let hits = index
             .indexed
@@ -175,26 +225,6 @@ pub extern "C" fn qbix_last_error() -> *const c_char {
 #[no_mangle]
 pub extern "C" fn qbix_version() -> *const c_char {
     concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr() as *const c_char
-}
-
-fn open_index(
-    bam_path: *const c_char,
-    index_path: *const c_char,
-    threads: usize,
-) -> Result<qbix_index_t, String> {
-    let bam_path = cstr_arg(bam_path, "bam_path")?;
-    let index_path = optional_cstr_arg(index_path, "index_path")?;
-    validate_threads(threads)?;
-    let indexed = IndexedBam::open(
-        bam_path,
-        LookupOptions {
-            index_path: index_path.map(PathBuf::from),
-            threads,
-        },
-    )
-    .map_err(|err| err.to_string())?;
-
-    Ok(qbix_index_t { indexed })
 }
 
 fn c_status<F>(f: F) -> c_int
@@ -259,7 +289,8 @@ fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
     }
 }
 
-fn cstr_arg<'a>(ptr: *const c_char, name: &str) -> Result<&'a str, String> {
+// A non-null pointer must satisfy CStr::from_ptr's requirements for 'a.
+unsafe fn cstr_arg<'a>(ptr: *const c_char, name: &str) -> Result<&'a str, String> {
     if ptr.is_null() {
         return Err(format!("[qbix] {name} is null"));
     }
@@ -268,11 +299,12 @@ fn cstr_arg<'a>(ptr: *const c_char, name: &str) -> Result<&'a str, String> {
         .map_err(|_| format!("[qbix] {name} is not valid UTF-8"))
 }
 
-fn optional_cstr_arg<'a>(ptr: *const c_char, name: &str) -> Result<Option<&'a str>, String> {
+// A non-null pointer has the same requirements as for cstr_arg.
+unsafe fn optional_cstr_arg<'a>(ptr: *const c_char, name: &str) -> Result<Option<&'a str>, String> {
     if ptr.is_null() {
         Ok(None)
     } else {
-        cstr_arg(ptr, name).map(Some)
+        unsafe { cstr_arg(ptr, name) }.map(Some)
     }
 }
 

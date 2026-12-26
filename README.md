@@ -204,10 +204,10 @@ alongside it (or `.csi` when a reference is longer than 512 Mbp). Use
 output; query-order output is not indexed. BAM output to stdout has no sidecar
 index.
 
-When replacing a BAM, qbix moves any old `.bai`/`.csi` aside before publishing
-the new BAM. If interrupted before publishing the new index, the BAM may be left
-without a coordinate index, but not with the old one beside the requested
-output path.
+When replacing a BAM, qbix moves old coordinate indexes aside before publishing
+the new BAM. This covers both `hits.bam.bai` and `hits.bai` naming, as well as
+the corresponding CSI files. If interrupted before publishing the new index,
+the BAM may be left without a coordinate index.
 
 If the output BAM is a symlink, qbix keeps the link, writes the new index next
 to the requested link, and removes stale indexes beside every link in that
@@ -282,8 +282,9 @@ qbix check reads.bam
 qbix check --quick reads.bam
 ```
 
-`check` defaults to `--quick`. Use `--full` to validate complete QBI2 directory
-and suffix ordering, seek to every indexed record, and verify its read-name hash:
+`check` defaults to `--quick`. Use `--full` to validate QBI1 record ordering or
+QBI2 directories and suffix ordering, and to verify the read-name hash of
+every indexed record:
 
 ```sh
 qbix check --full reads.bam

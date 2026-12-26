@@ -20,8 +20,9 @@ typedef enum qbix_check_mode_t {
 } qbix_check_mode_t;
 
 /*
- * Paths and read names must be NUL-terminated UTF-8 strings. A NULL index_path
- * selects the default "<bam_path>.qbi" path, and threads must be at least 1.
+ * Paths and read names must be NUL-terminated UTF-8 strings that remain valid
+ * and unchanged throughout the call. A NULL index_path selects the default
+ * "<bam_path>.qbi" path, and threads must be at least 1.
  * Functions returning int return 0 on success and -1 on failure.
  */
 int qbix_build_index(const char *bam_path, const char *index_path, size_t threads);

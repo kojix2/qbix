@@ -395,7 +395,7 @@ fn check_command() -> Command {
             Arg::new(ARG_FULL)
                 .long("full")
                 .action(ArgAction::SetTrue)
-                .help("Also seek to every indexed record and verify its QNAME hash")
+                .help("Also check index structure and verify every indexed QNAME hash")
                 .conflicts_with(ARG_QUICK),
         )
         .arg(input_bam_arg())

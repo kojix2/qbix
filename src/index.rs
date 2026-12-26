@@ -182,6 +182,18 @@ impl IndexStorage {
 }
 
 impl MappedQbi1 {
+    fn validate_full(&self) -> Result<()> {
+        let mut previous: Option<Record> = None;
+        for index in 0..self.record_count {
+            let record = self.record(index)?;
+            if previous.is_some_and(|previous| previous.cmp_key(&record).is_gt()) {
+                return Err("[qbix] corrupt index: QBI1 records are not sorted".to_string());
+            }
+            previous = Some(record);
+        }
+        Ok(())
+    }
+
     fn record(&self, index: usize) -> Result<Record> {
         if index >= self.record_count {
             return Err("[qbix] corrupt index: record offset is out of range".to_string());
@@ -354,7 +366,7 @@ impl Index {
         match &self.storage {
             #[cfg(test)]
             IndexStorage::Owned { .. } => Ok(()),
-            IndexStorage::Mapped(MappedIndex::Qbi1(_)) => Ok(()),
+            IndexStorage::Mapped(MappedIndex::Qbi1(mapped)) => mapped.validate_full(),
             IndexStorage::Mapped(MappedIndex::Qbi2(mapped)) => mapped.validate_full(),
         }
     }

@@ -575,15 +575,27 @@ fn bam_sidecar_paths(requested: &str, destination: &Path) -> Result<Vec<String>>
                 parent.display()
             )
         })?;
-        let file_name = bam_path
-            .file_name()
-            .ok_or_else(|| "[qbix] invalid output BAM path".to_string())?;
-        if seen.insert(canonical_parent.join(file_name)) {
-            let bam_path = bam_path
-                .to_str()
-                .ok_or_else(|| "[qbix] output BAM path is not valid UTF-8".to_string())?;
-            paths.push(format!("{bam_path}.bai"));
-            paths.push(format!("{bam_path}.csi"));
+        let file_name = Path::new(
+            bam_path
+                .file_name()
+                .ok_or_else(|| "[qbix] invalid output BAM path".to_string())?,
+        );
+        // HTSlib discovers indexes with either an appended or a replaced extension.
+        for extension in ["bai", "csi"] {
+            let mut appended = file_name.as_os_str().to_os_string();
+            appended.push(".");
+            appended.push(extension);
+            for name in [PathBuf::from(appended), file_name.with_extension(extension)] {
+                if name == file_name || !seen.insert(canonical_parent.join(&name)) {
+                    continue;
+                }
+                let path = bam_path
+                    .with_file_name(name)
+                    .into_os_string()
+                    .into_string()
+                    .map_err(|_| "[qbix] output index path is not valid UTF-8".to_string())?;
+                paths.push(path);
+            }
         }
     }
     Ok(paths)

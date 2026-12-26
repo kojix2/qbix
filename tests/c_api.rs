@@ -14,7 +14,7 @@ fn c_api_builds_opens_looks_up_and_closes() {
 
     let bam = CString::new(bam_str).unwrap();
     assert_eq!(
-        qbix::c_api::qbix_build_index(bam.as_ptr(), ptr::null(), 1),
+        unsafe { qbix::c_api::qbix_build_index(bam.as_ptr(), ptr::null(), 1) },
         0
     );
     assert_eq!(
@@ -22,19 +22,33 @@ fn c_api_builds_opens_looks_up_and_closes() {
         b"QBI2"
     );
     assert_eq!(
-        qbix::c_api::qbix_check_index(bam.as_ptr(), ptr::null(), 1, qbix::c_api::QBIX_CHECK_QUICK,),
+        unsafe {
+            qbix::c_api::qbix_check_index(
+                bam.as_ptr(),
+                ptr::null(),
+                1,
+                qbix::c_api::QBIX_CHECK_QUICK,
+            )
+        },
         0,
         "{}",
         last_error()
     );
     assert_eq!(
-        qbix::c_api::qbix_check_index(bam.as_ptr(), ptr::null(), 1, qbix::c_api::QBIX_CHECK_FULL,),
+        unsafe {
+            qbix::c_api::qbix_check_index(
+                bam.as_ptr(),
+                ptr::null(),
+                1,
+                qbix::c_api::QBIX_CHECK_FULL,
+            )
+        },
         0,
         "{}",
         last_error()
     );
 
-    let index = qbix::c_api::qbix_index_open(bam.as_ptr(), ptr::null(), 1);
+    let index = unsafe { qbix::c_api::qbix_index_open(bam.as_ptr(), ptr::null(), 1) };
     assert!(!index.is_null(), "{}", last_error());
 
     let read_name = CString::new("read_a").unwrap();
@@ -71,7 +85,7 @@ fn c_api_reader_opens_qbi2() {
 
     let bam = CString::new(bam_path.to_str().unwrap()).unwrap();
     let index = CString::new(index_path.to_str().unwrap()).unwrap();
-    let handle = qbix::c_api::qbix_index_open(bam.as_ptr(), index.as_ptr(), 1);
+    let handle = unsafe { qbix::c_api::qbix_index_open(bam.as_ptr(), index.as_ptr(), 1) };
     assert!(!handle.is_null(), "{}", last_error());
     let read_name = CString::new("read_a").unwrap();
     let mut hits = ptr::null_mut();
@@ -89,7 +103,7 @@ fn c_api_reader_opens_qbi2() {
 
 #[test]
 fn c_api_reports_last_error() {
-    let ret = qbix::c_api::qbix_build_index(ptr::null(), ptr::null(), 1);
+    let ret = unsafe { qbix::c_api::qbix_build_index(ptr::null(), ptr::null(), 1) };
     assert_eq!(ret, -1);
     assert!(last_error().contains("bam_path is null"));
 }
@@ -118,11 +132,11 @@ fn c_api_rejects_unknown_check_mode() {
 
     let bam = CString::new(bam_str).unwrap();
     assert_eq!(
-        qbix::c_api::qbix_build_index(bam.as_ptr(), ptr::null(), 1),
+        unsafe { qbix::c_api::qbix_build_index(bam.as_ptr(), ptr::null(), 1) },
         0
     );
 
-    let ret = qbix::c_api::qbix_check_index(bam.as_ptr(), ptr::null(), 1, 99);
+    let ret = unsafe { qbix::c_api::qbix_check_index(bam.as_ptr(), ptr::null(), 1, 99) };
     assert_eq!(ret, -1);
     assert!(last_error().contains("unsupported check mode"));
 }

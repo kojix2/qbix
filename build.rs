@@ -2,9 +2,9 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const LIBBIOSYNTAX_VERSION: &str = "v0.1.0";
+const LIBBIOSYNTAX_VERSION: &str = "v0.1.1";
 const LIBBIOSYNTAX_TARBALL_URL: &str =
-    "https://github.com/kojix2/libbiosyntax/archive/refs/tags/v0.1.0.tar.gz";
+    "https://github.com/kojix2/libbiosyntax/archive/refs/tags/v0.1.1.tar.gz";
 
 fn main() {
     println!("cargo:rerun-if-env-changed=HTSDIR");
